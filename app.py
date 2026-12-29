@@ -14,6 +14,16 @@ app.config['SECRET_KEY'] = 'dev-secret-key-change-in-production'
 # Blog posts data structure
 BLOG_POSTS = [
     {
+        'title': 'Multi-class classification in depth',
+        'slug': 'aimlj-7-multiclass-classification',
+        'date': datetime(2026, 12, 29),
+        'category': 'AI/ML',
+        'tags': ['ai', 'ml', 'ml-theory', 'multi-class-classification', 'math'],
+        'excerpt': 'From logistic regression to reading handwritten digits with softmax and cross-entropy',
+        'read_time': '20 min read',
+        'type': 'interactive',
+    },
+    {
         'title': 'Principal Component Analysis in depth',
         'slug': 'aimlj-6-pca',
         'date': datetime(2026, 9, 23),
