@@ -87,6 +87,27 @@ If we can answer both, then we can explain the model.
 
 I trained 3 copies of the model for 3,000 steps with AdamW, each from a different random start, to check that the findings are not just luck. The first word is not scored, because its letters are random and nobody could guess them.
 
+```python
+opt = torch.optim.AdamW(model.parameters(), lr=1e-4, betas=(0.9, 0.99))
+
+for step in range(3000):
+    # 4 random sets of letters, each one turned into a full list
+    letters = torch.tensor([rng.choice(train_sets) for _ in range(4)])
+    x = make_sequences(letters)
+
+    logits, _ = model(x)
+    guesses = logits[:, FIRST:-1]    # skip the random first word
+    targets = x[:, FIRST + 1:]       # the next token at every position
+    loss = F.cross_entropy(guesses.reshape(-1, V), targets.reshape(-1))
+
+    opt.zero_grad()
+    loss.backward()
+    nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+    opt.step()
+```
+
+Here `FIRST` is the first position whose next token can be predicted, and `V` is the number of possible tokens (65).
+
 <iframe src="/notebooks/plots/permutation_loss.html" title="Training loss of the three models" width="100%" height="450px" frameborder="0" style="border: none; border-radius: 8px; overflow: hidden;" scrolling="no"></iframe>
 
 All 3 models reach **100%** accuracy on the 500 sets of letters they never saw in training. So they didn't memorise the *letters*. What did they learn instead?
