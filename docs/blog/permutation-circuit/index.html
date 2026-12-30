@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>How does a tiny transformer list permutations? - Manav Dahra</title>
+    <link rel="stylesheet" href="../../static/css/style.css">
+    <link rel="stylesheet" href="../../static/css/pygments.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container">
+            <div class="nav-brand">
+                <a href="../../index.html">Manav Dahra</a>
+            </div>
+            <ul class="nav-menu">
+                <li><a href="../../index.html" class="">Home</a></li>
+                <li><a href="../../blog/index.html" class="active">Blog</a></li>
+                <li><a href="../../about/index.html" class="">About</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <main>
+        
+<article class="blog-post">
+    <header class="post-header">
+        <div class="container-narrow">
+            <div class="post-meta-top">
+                <span class="post-category">AI Interpretability</span>
+                <span class="post-date">December 30, 2026</span>
+            </div>
+            <h1 class="post-title-large">How does a tiny transformer list permutations?</h1>
+            <p class="post-excerpt-large">Opening up a one-head transformer to see if it understands permutations or found a shortcut</p>
+            <div class="post-meta-bottom">
+                <span class="post-read-time">10 min read</span>
+                <div class="post-tags-large">
+                    
+                    <span class="tag">ai</span>
+                    
+                    <span class="tag">mechanistic-interpretability</span>
+                    
+                    <span class="tag">transformers</span>
+                    
+                    <span class="tag">attention</span>
+                    
+                    <span class="tag">circuits</span>
+                    
+                </div>
+            </div>
+        </div>
+    </header>
+    
+    <div class="post-content">
+        <div class="container-narrow">
+            <h2>Does it understand, or did it find a shortcut?</h2>
+<p>The letters <code>a</code>, <code>b</code>, <code>c</code> and <code>d</code> can be ordered in 24 different ways: <code>abcd</code>, <code>abdc</code>, <code>acbd</code> and so on. Each ordering is called a <strong>permutation</strong>. I trained a very small transformer to write all 24 of them, one after another:</p>
+<div class="codehilite"><pre><span></span><code>&gt; abcd abdc acbd acdb adbc adcb bacd ... dcba.
+</code></pre></div>
+
+<p>It learns to do this perfectly, even for letters it has never seen together. So it is tempting to say that the model understands permutations.</p>
+<blockquote>
+<p>But does it really understand permutations, or did it find a shortcut ?</p>
+</blockquote>
+<p>The accuracy alone can't answer this question. We have to open up the model and look at what it is doing, which is what <strong>mechanistic interpretability</strong> is about. I first tried this experiment in August 2024 and left the answer unexplained. In this post I will finish the job.</p>
+<h2>The setup</h2>
+<h3>The data</h3>
+<p>Each training example is one full list of 24 permutations, made from 4 characters picked at random from <code>a-z</code>, <code>A-Z</code> and <code>0-9</code>. Every letter, space, <code>&gt;</code> and <code>.</code> is one token, which gives us sequences of 122 tokens.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">build_slots</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
+    <span class="n">terms</span> <span class="o">=</span> <span class="n">itertools</span><span class="o">.</span><span class="n">permutations</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">s</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">terms</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="p">(</span><span class="o">*</span><span class="n">t</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">)])</span>
+
+<span class="n">slot</span> <span class="o">=</span> <span class="n">build_slots</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span>
+<span class="n">T</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">slot</span><span class="p">)</span>    <span class="c1"># 122</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">make_sequences</span><span class="p">(</span><span class="n">letters</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;letters: (batch, 4) token ids -&gt; (batch, T) token ids&quot;&quot;&quot;</span>
+    <span class="n">x</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">letters</span><span class="p">),</span> <span class="n">T</span><span class="p">),</span> <span class="n">SPACE</span><span class="p">)</span>
+    <span class="n">x</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">x</span><span class="p">[:,</span> <span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">DOT</span>    <span class="c1"># token 0 is &quot;&gt;&quot;</span>
+    <span class="n">x</span><span class="p">[:,</span> <span class="n">slot</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="n">letters</span><span class="p">[:,</span> <span class="n">slot</span><span class="p">[</span><span class="n">slot</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">]]</span>
+    <span class="k">return</span> <span class="n">x</span>
+</code></pre></div>
+
+<p>Here <code>slot[p]</code> says which of the 4 letters sits at position <code>p</code>, or <code>-1</code> if it is not a letter. The same <code>slot</code> is used for every example, only the letters change.</p>
+<p>There are 557,845 possible sets of 4 letters. I kept 500 of them aside for testing and never trained on them.</p>
+<p>Two things to notice here:</p>
+<ol>
+<li><strong>The letters change</strong> from one example to the next.</li>
+<li><strong>The order never changes.</strong> The second word always swaps the last two letters of the first word, and so on.</li>
+</ol>
+<p>Keep the second point in mind, it turns out to be important!</p>
+<h3>The model</h3>
+<p>The model has <strong>one attention head in one layer</strong>, and no MLP. That is 65,921 parameters in total. Big models have many heads stacked in many layers, but here there are very few places for the answer to hide.</p>
+<p>If $x_i$ is the vector for the token at position $i$ (its token embedding plus its position embedding, after layer norm), then the head computes:</p>
+<p>$$
+A = \text{softmax}\left( \frac{Q K^T}{\sqrt{d_{head}}} \right), \qquad \text{out}_i = \sum_{j \leq i} A_{ij} \, W_O W_V \, x_j
+$$</p>
+<p>Here $A_{ij}$ is the <strong>attention weight</strong>: how much position $i$ looks at position $j$, from 0% to 100%. The $j \leq i$ means that the head can only look back. Looking ahead would be cheating.</p>
+<p>In PyTorch, the forward pass looks like this:</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">pattern</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+    <span class="n">L</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+    <span class="n">resid</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">W_E</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">W_pos</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">L</span><span class="p">))</span>
+    <span class="n">z</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ln1</span><span class="p">(</span><span class="n">resid</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">pattern</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">scores</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">W_Q</span><span class="p">(</span><span class="n">z</span><span class="p">)</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">W_K</span><span class="p">(</span><span class="n">z</span><span class="p">)</span><span class="o">.</span><span class="n">transpose</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">h</span><span class="p">)</span>
+        <span class="n">future</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">triu</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">L</span><span class="p">,</span> <span class="n">L</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">bool</span><span class="p">),</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="n">pattern</span> <span class="o">=</span> <span class="n">scores</span><span class="o">.</span><span class="n">masked_fill</span><span class="p">(</span><span class="n">future</span><span class="p">,</span> <span class="o">-</span><span class="mf">1e9</span><span class="p">)</span><span class="o">.</span><span class="n">softmax</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="n">resid</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">W_O</span><span class="p">(</span><span class="n">pattern</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">W_V</span><span class="p">(</span><span class="n">z</span><span class="p">))</span>
+    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">W_U</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">ln_final</span><span class="p">(</span><span class="n">out</span><span class="p">)),</span> <span class="n">pattern</span>
+</code></pre></div>
+
+<p>Notice the optional <code>pattern</code> argument. It lets us hand the model a ready-made attention pattern instead of letting it choose one. We will use it later to test our idea.</p>
+<p>The two formulas above split the work of the head into two separate questions, following the framework from <a href="https://transformer-circuits.pub/2021/framework/index.html">Anthropic's Transformer Circuits work</a>:</p>
+<table>
+<thead>
+<tr>
+<th>Circuit</th>
+<th>Question it answers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>QK circuit</strong></td>
+<td><strong>Where</strong> does the head look?</td>
+</tr>
+<tr>
+<td><strong>OV circuit</strong></td>
+<td><strong>What</strong> does it do with the token it finds?</td>
+</tr>
+</tbody>
+</table>
+<p>If we can answer both, then we can explain the model.</p>
+<h3>Training</h3>
+<p>I trained 3 copies of the model for 3,000 steps with AdamW, each from a different random start, to check that the findings are not just luck. The first word is not scored, because its letters are random and nobody could guess them.</p>
+<div class="codehilite"><pre><span></span><code><span class="n">opt</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">optim</span><span class="o">.</span><span class="n">AdamW</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">parameters</span><span class="p">(),</span> <span class="n">lr</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">,</span> <span class="n">betas</span><span class="o">=</span><span class="p">(</span><span class="mf">0.9</span><span class="p">,</span> <span class="mf">0.99</span><span class="p">))</span>
+
+<span class="k">for</span> <span class="n">step</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">3000</span><span class="p">):</span>
+    <span class="c1"># 4 random sets of letters, each one turned into a full list</span>
+    <span class="n">letters</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([</span><span class="n">rng</span><span class="o">.</span><span class="n">choice</span><span class="p">(</span><span class="n">train_sets</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">4</span><span class="p">)])</span>
+    <span class="n">x</span> <span class="o">=</span> <span class="n">make_sequences</span><span class="p">(</span><span class="n">letters</span><span class="p">)</span>
+
+    <span class="n">logits</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+    <span class="n">guesses</span> <span class="o">=</span> <span class="n">logits</span><span class="p">[:,</span> <span class="n">FIRST</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>    <span class="c1"># skip the random first word</span>
+    <span class="n">targets</span> <span class="o">=</span> <span class="n">x</span><span class="p">[:,</span> <span class="n">FIRST</span> <span class="o">+</span> <span class="mi">1</span><span class="p">:]</span>       <span class="c1"># the next token at every position</span>
+    <span class="n">loss</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">cross_entropy</span><span class="p">(</span><span class="n">guesses</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">V</span><span class="p">),</span> <span class="n">targets</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">))</span>
+
+    <span class="n">opt</span><span class="o">.</span><span class="n">zero_grad</span><span class="p">()</span>
+    <span class="n">loss</span><span class="o">.</span><span class="n">backward</span><span class="p">()</span>
+    <span class="n">nn</span><span class="o">.</span><span class="n">utils</span><span class="o">.</span><span class="n">clip_grad_norm_</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">parameters</span><span class="p">(),</span> <span class="mf">1.0</span><span class="p">)</span>
+    <span class="n">opt</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+</code></pre></div>
+
+<p>Here <code>FIRST</code> is the first position whose next token can be predicted, and <code>V</code> is the number of possible tokens (65).</p>
+<iframe src="../../notebooks/plots/permutation_loss.html" title="Training loss of the three models" width="100%" height="450px" frameborder="0" style="border: none; border-radius: 8px; overflow: hidden;" scrolling="no"></iframe>
+
+<p>All 3 models reach <strong>100%</strong> accuracy on the 500 sets of letters they never saw in training. So they didn't memorise the <em>letters</em>. What did they learn instead?</p>
+<h2>Where does the head look?</h2>
+<p>Let's take an example. The model has to fill in the <code>?</code>:</p>
+<div class="codehilite"><pre><span></span><code>&gt; abcd abdc acbd a?
+</code></pre></div>
+
+<p>The answer is <code>c</code>. The arcs below show which earlier tokens each model looked at to predict it. Thicker arcs mean more attention, and <code>_</code> stands for a space.</p>
+<iframe src="../../notebooks/plots/permutation_arcs.html" title="Attention arcs of the three models when predicting the letter c" width="100%" height="500px" frameborder="0" style="border: none; border-radius: 8px; overflow: hidden;" scrolling="no"></iframe>
+
+<p>All 3 models look at an earlier copy of the letter they need. But they don't agree on <em>which</em> copy: Model 1 looks at the <code>c</code> in the second word, while Models 2 and 3 look at the <code>c</code> in the first word. We will come back to this.</p>
+<h3>Try it yourself</h3>
+<p>Point at any token (or tap it) to see where the head looked to predict it. Then switch the letters from <code>abcd</code> to <code>wxyz</code>.</p>
+<blockquote>
+<p>Do the arrows move ?</p>
+</blockquote>
+<iframe src="../../notebooks/plots/permutation_explorer.html" title="Interactive view of where the head looks" width="100%" height="370px" frameborder="0" style="border: none; border-radius: 8px;"></iframe>
+
+<p>They stay in almost the same places, even though all the letters are different. This is our first hint.</p>
+<h3>The whole pattern at once</h3>
+<p>The next plot shows many predictions together. Each row is one token being predicted, and the bright squares are where the head looked.</p>
+<iframe src="../../notebooks/plots/permutation_pattern.html" title="Attention pattern of Model 1" width="100%" height="680px" frameborder="0" style="border: none; border-radius: 8px; overflow: hidden;" scrolling="no"></iframe>
+
+<p>Most of the bright squares fall in a few columns. Model 1 has its favourite places, and it keeps going back to them. For example, it reads the <code>c</code> at the end of the second word again and again.</p>
+<h2>What decides where it looks? (QK circuit)</h2>
+<p>The head could choose where to look in two ways:</p>
+<ol>
+<li><strong>By position:</strong> "look at place number 10".</li>
+<li><strong>By letter:</strong> "look for a <code>c</code>".</li>
+</ol>
+<p>We can write this down with matrices. The score that position $i$ gives to position $j$, before the softmax, is:</p>
+<p>$$
+S_{ij} = \frac{x_i^T \, W_Q^T W_K \, x_j}{\sqrt{d_{head}}}
+$$</p>
+<p>The matrix in the middle, $W_Q^T W_K$, is the QK circuit. It takes the token we look from and the token we look at, and returns a single number.</p>
+<p>Each $x$ is the sum of a token embedding and a position embedding, so we can multiply this out and look at the two parts we care about separately:</p>
+<p>$$
+\begin{aligned}
+\text{QK}_{position} &= \frac{W_{pos} \, W_Q^T W_K \, W_{pos}^T}{\sqrt{d_{head}}}\\[1em]
+\text{QK}_{letter} &= \frac{W_E \, W_Q^T W_K \, W_E^T}{\sqrt{d_{head}}}
+\end{aligned}
+$$</p>
+<p>where $W_E$ is the token embedding and $W_{pos}$ is the position embedding, with one row per token or position. The first table scores every pair of positions, and the second one scores every pair of letters.</p>
+<p>In code, both tables come from the same function:</p>
+<div class="codehilite"><pre><span></span><code><span class="nd">@torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">()</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">qk_circuit</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
+    <span class="c1"># layer norm is treated as a fixed scale: its typical size on real inputs</span>
+    <span class="n">size</span> <span class="o">=</span> <span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">W_E</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">+</span> <span class="n">m</span><span class="o">.</span><span class="n">W_pos</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">T</span><span class="p">)))</span><span class="o">.</span><span class="n">std</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">score</span><span class="p">(</span><span class="n">v</span><span class="p">):</span>
+        <span class="n">z</span> <span class="o">=</span> <span class="p">(</span><span class="n">v</span> <span class="o">-</span> <span class="n">v</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span> <span class="o">/</span> <span class="n">size</span> <span class="o">*</span> <span class="n">m</span><span class="o">.</span><span class="n">ln1</span><span class="o">.</span><span class="n">weight</span>
+        <span class="k">return</span> <span class="n">z</span> <span class="o">@</span> <span class="n">m</span><span class="o">.</span><span class="n">W_Q</span><span class="o">.</span><span class="n">weight</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">m</span><span class="o">.</span><span class="n">W_K</span><span class="o">.</span><span class="n">weight</span> <span class="o">@</span> <span class="n">z</span><span class="o">.</span><span class="n">T</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">h</span><span class="p">)</span>
+
+    <span class="n">by_position</span> <span class="o">=</span> <span class="n">score</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">W_pos</span><span class="o">.</span><span class="n">weight</span><span class="p">)</span>
+    <span class="n">by_letter</span> <span class="o">=</span> <span class="n">score</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">W_E</span><span class="o">.</span><span class="n">weight</span><span class="p">[</span><span class="mi">3</span><span class="p">:])</span>    <span class="c1"># skip &quot;&gt;&quot;, space and &quot;.&quot;</span>
+    <span class="k">return</span> <span class="n">by_position</span><span class="p">,</span> <span class="n">by_letter</span>
+</code></pre></div>
+
+<p>For the plot, I also hide the future positions and subtract the mean of each row, because softmax only cares about the differences within a row.</p>
+<p>In the plot below, yellow means "look here more", blue means "look here less" and dark means "don't care". Both sides use the <strong>same colour scale</strong>, so we can compare them directly.</p>
+<iframe src="../../notebooks/plots/permutation_qk.html" title="QK circuit of Model 1, split by position and by letter" width="100%" height="450px" frameborder="0" style="border: none; border-radius: 8px; overflow: hidden;" scrolling="no"></iframe>
+
+<p>The left side is full of strong colours, while the right side is almost empty. Here is the typical size (standard deviation) of the scores in all 3 models:</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Score by position</th>
+<th>Score by letter</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>2.29</td>
+<td>0.42</td>
+</tr>
+<tr>
+<td>2</td>
+<td>2.41</td>
+<td>0.41</td>
+</tr>
+<tr>
+<td>3</td>
+<td>2.14</td>
+<td>0.41</td>
+</tr>
+</tbody>
+</table>
+<p>The position scores are more than 5 times larger. So the head mostly decides where to look by <strong>position</strong>, and hardly cares which letters are there.</p>
+<details>
+    <summary>A caveat about this split</summary>
+    Multiplying out the full score also gives two mixed parts, $W_{pos} W_Q^T W_K W_E^T$ and $W_E W_Q^T W_K W_{pos}^T$, where a position is compared with a letter. They are not shown here. The bias terms are also left out, and layer norm is treated as a fixed scale. So this plot is a strong hint and not a proof, which is why I test the idea directly further below.
+</details>
+
+<h2>What does it do with the letter it finds? (OV circuit)</h2>
+<p>Now we know where the head looks. The OV circuit tells us what happens next. We can multiply the matrices along the path from the input token to the output scores:</p>
+<p>$$
+\text{OV} = W_U \, W_O \, W_V \, W_E^T
+$$</p>
+<p>where $W_E$ is the same token embedding as before and $W_U$ is the unembedding. This gives a single table that says: if the head looks at this letter, how much does it push the model to write that letter?</p>
+<div class="codehilite"><pre><span></span><code><span class="nd">@torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">()</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">ov_circuit</span><span class="p">(</span><span class="n">m</span><span class="p">):</span>
+    <span class="n">W_U</span><span class="p">,</span> <span class="n">W_O</span><span class="p">,</span> <span class="n">W_V</span><span class="p">,</span> <span class="n">W_E</span> <span class="o">=</span> <span class="p">(</span><span class="n">w</span><span class="o">.</span><span class="n">weight</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">W_U</span><span class="p">,</span> <span class="n">m</span><span class="o">.</span><span class="n">W_O</span><span class="p">,</span> <span class="n">m</span><span class="o">.</span><span class="n">W_V</span><span class="p">,</span> <span class="n">m</span><span class="o">.</span><span class="n">W_E</span><span class="p">))</span>
+    <span class="n">ov</span> <span class="o">=</span> <span class="n">W_U</span> <span class="o">@</span> <span class="n">W_O</span> <span class="o">@</span> <span class="n">W_V</span> <span class="o">@</span> <span class="n">W_E</span><span class="o">.</span><span class="n">T</span>               <span class="c1"># (output, input)</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">ov</span> <span class="o">-</span> <span class="n">ov</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span><span class="o">.</span><span class="n">T</span>   <span class="c1"># rows = token looked at</span>
+</code></pre></div>
+
+<iframe src="../../notebooks/plots/permutation_ov.html" title="OV circuit of the three models" width="100%" height="350px" frameborder="0" style="border: none; border-radius: 8px; overflow: hidden;" scrolling="no"></iframe>
+
+<p>There is a clean diagonal in all 3 models. For every one of the 62 letters and digits, the character that gets the biggest push is the same one the head is looking at. In other words, the head simply <strong>copies</strong> what it finds.</p>
+<h2>Putting the two circuits together</h2>
+<p>We now have a complete idea of what the model does: <em>go to a memorised position, and copy the letter you find there</em>. For our example, Model 1 does this:</p>
+<div class="mermaid">flowchart TD
+    A["Fill in the ? in<br/>abcd abdc acbd a?"] --> B["QK circuit: where do I look?<br/>For this place in the list, look at position 10"]
+    B --> C["Position 10 is the last letter<br/>of the second word: c"]
+    C --> D["OV circuit: what do I do with it?<br/>Copy it"]
+    D --> E["Write c"]
+</div>
+
+<p>If we change the letters to <code>wxyz</code>, the model looks at the same position, finds a <code>y</code> and copies it. That is correct again, and it didn't need to know anything about the letters.</p>
+<h2>Testing the idea</h2>
+<p>Plots can fool us, so I didn't want to stop here. If the idea is right, then it should survive these tests:</p>
+<ol>
+<li><strong>Right letter:</strong> how much of the attention lands on copies of the letter that the model needs?</li>
+<li><strong>Swap the letters:</strong> does the head look at the same places for <code>abcd</code> and <code>wxyz</code>? A correlation of 1 means exactly the same.</li>
+<li><strong>Freeze the attention:</strong> average the attention over the 500 test examples, and force the model to use that one fixed pattern for every input. If the model was reading the letters to decide where to look, this should break it.</li>
+</ol>
+<p>The third test is only a few lines, thanks to the <code>pattern</code> argument from before:</p>
+<div class="codehilite"><pre><span></span><code><span class="nd">@torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">()</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">accuracy</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">pattern</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+    <span class="n">logits</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">pattern</span><span class="p">)</span>
+    <span class="n">guesses</span> <span class="o">=</span> <span class="n">logits</span><span class="p">[:,</span> <span class="n">FIRST</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>    <span class="c1"># skip the random first word</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">guesses</span> <span class="o">==</span> <span class="n">x</span><span class="p">[:,</span> <span class="n">FIRST</span> <span class="o">+</span> <span class="mi">1</span><span class="p">:])</span><span class="o">.</span><span class="n">float</span><span class="p">()</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">()</span>
+
+<span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+    <span class="n">frozen</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="n">test_x</span><span class="p">)[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>    <span class="c1"># average over the 500 test examples</span>
+
+<span class="n">accuracy</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">test_x</span><span class="p">,</span> <span class="n">frozen</span><span class="o">.</span><span class="n">expand</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">test_x</span><span class="p">),</span> <span class="n">T</span><span class="p">,</span> <span class="n">T</span><span class="p">))</span>
+</code></pre></div>
+
+<p>Here are the results of all three tests:</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Attention on the right letter</th>
+<th>Correlation, <code>abcd</code> vs <code>wxyz</code></th>
+<th>Accuracy with frozen attention</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>99.63%</td>
+<td>0.982</td>
+<td><strong>100%</strong></td>
+</tr>
+<tr>
+<td>2</td>
+<td>99.57%</td>
+<td>0.991</td>
+<td><strong>100%</strong></td>
+</tr>
+<tr>
+<td>3</td>
+<td>99.65%</td>
+<td>0.997</td>
+<td><strong>100%</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The last column is the strongest evidence. The first two tests only <em>observe</em> the model, but the third one <em>intervenes</em> on it. We took away its ability to choose where to look based on the letters, and it didn't lose anything. Position alone is enough.</p>
+<h2>Is there a neat rule behind the positions?</h2>
+<blockquote>
+<p>Maybe the model didn't memorise each position separately, but found some repeating rule for them ?</p>
+</blockquote>
+<p>A <a href="https://en.wikipedia.org/wiki/Fourier_transform">Fourier transform</a> can help us check. It shows which repeating patterns something is made of, like finding the notes in a piece of music. If the position embeddings followed a neat rule, we would see a few tall peaks and almost nothing else. The dashed line shows what we would get if there was no pattern at all.</p>
+<iframe src="../../notebooks/plots/permutation_fourier.html" title="Fourier spectrum of the position embeddings" width="100%" height="420px" frameborder="0" style="border: none; border-radius: 8px; overflow: hidden;" scrolling="no"></iframe>
+
+<p>The tallest peak is at 5 tokens, which is the length of one word plus a space. So the models did pick up where words begin and end. But that peak holds only 4-5% of the total, and the rest is spread over everything else. This looks more like a memorised table than a neat rule.</p>
+<h2>So, does it understand permutations?</h2>
+<blockquote>
+<p>Short answer - no. It memorised <strong>where to look</strong>, and it copies the letter it finds there.</p>
+</blockquote>
+<p>It is like a student who memorised "the answer to question 18 is the same as the answer to question 10". They get full marks, but they never learned the subject.</p>
+<h3>Why did it memorise?</h3>
+<p>Because I made it easy. The permutations are always listed in the same order, so the right place to look never changes. The model found the simplest solution that works, and nothing in the training pushed it to find anything smarter.</p>
+<h3>Why do the 3 models look at different places?</h3>
+<p>By the time the model needs a <code>c</code>, there are usually several earlier <code>c</code>s in the list. Copying any of them gives the right answer, so each model settled on its own favourites. When predicting a letter, two models share their main source only 29% to 47% of the time, depending on the pair.</p>
+<p>I find this quite interesting. All 3 models have the same perfect score and the same mechanism, but the details inside are different. If I had looked at just one of them, I could have mistaken its favourite positions for something meaningful.</p>
+<h2>Summary</h2>
+<ul>
+<li>A one-head transformer can list all 24 permutations of 4 letters with 100% accuracy, even for sets of letters it has never seen.</li>
+<li>The QK circuit picks <strong>where</strong> to look, almost entirely by position. The OV circuit <strong>copies</strong> the letter it finds there.</li>
+<li>Freezing the attention to one fixed pattern doesn't hurt the accuracy at all, so the model doesn't need to read the letters to know where to look.</li>
+<li>A perfect score doesn't mean that the model understands. The score says <em>that</em> it works, and the circuits show <em>how</em> it works.</li>
+<li>The training data decides what a model learns. If the order never changes, memorising is enough.</li>
+</ul>
+<p>Keep in mind that I only tested one small model design, trained 3 times, on 4 letters. Bigger models or different data could behave differently.</p>
+<p>The full notebook with code and plots is available <a href="https://github.com/manavdahra/mech-interp/blob/main/permutation/permutation_circuit.ipynb">here</a>.</p>
+<blockquote>
+<p>What would happen if we shuffle the order of the permutations, so that memorising positions no longer works?</p>
+</blockquote>
+<p>I don't know the answer yet, but it would be a nice experiment to try next. Stay tuned!</p>
+        </div>
+    </div>
+    
+    <footer class="post-footer">
+        <div class="container-narrow">
+            <div class="post-footer-content">
+                <p>Thanks for reading! If you found this helpful, feel free to share it or reach out on <a href="https://www.linkedin.com/in/manav-dahra" target="_blank">LinkedIn</a>.</p>
+            </div>
+            <div class="post-navigation">
+                <a href="../../blog/index.html" class="btn btn-outline">← Back to Blog</a>
+            </div>
+        </div>
+    </footer>
+</article>
+
+    </main>
+
+    <footer class="footer">
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-section">
+                    <h3>Manav Dahra</h3>
+                    <p>Backend Engineer & AI Interpretability Enthusiast</p>
+                </div>
+                <div class="footer-section">
+                    <h3>Connect</h3>
+                    <ul class="social-links">
+                        <li><a href="https://www.linkedin.com/in/manav-dahra" target="_blank">LinkedIn</a></li>
+                        <li><a href="https://manavdahra.github.io/" target="_blank">Portfolio</a></li>
+                        <li><a href="mailto:manav.dahra@gmail.com">Email</a></li>
+                    </ul>
+                </div>
+                <div class="footer-section">
+                    <h3>Topics</h3>
+                    <ul class="topic-links">
+                        <li>Software Engineering</li>
+                        <li>AI Interpretability</li>
+                        <li>Distributed Systems</li>
+                        <li>Machine Learning</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p>&copy; 2026 Manav Dahra. All rights reserved.</p>
+            </div>
+        </div>
+    </footer>
+    <!-- Cloudflare Web Analytics -->
+    <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "c63a72b1af2c4f8bbd9bcb29395df193"}'></script>
+    <!-- End Cloudflare Web Analytics -->
+     <!-- Katex -->
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, {
+            delimiters: [
+                {left: '$$', right: '$$', display: true},
+                {left: '$', right: '$', display: false},
+                {left: '\\begin{align}', right: '\\end{align}', display: true},
+                {left: '\\begin{align*}', right: '\\end{align*}', display: true},
+                {left: '\\begin{equation}', right: '\\end{equation}', display: true},
+                {left: '\\begin{equation*}', right: '\\end{equation*}', display: true},
+                {left: '\\begin{gather}', right: '\\end{gather}', display: true},
+                {left: '\\begin{gather*}', right: '\\end{gather*}', display: true}
+            ],
+            throwOnError: false
+        });">
+    </script>
+    <!-- End Katex -->
+     <!-- Mermaid -->
+    <script type="module">
+        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'base',
+            themeVariables: {
+                background: '#213636',
+                primaryColor: '#2a4444',
+                primaryTextColor: '#bdb76b',
+                primaryBorderColor: '#bdb76b',
+                lineColor: '#bdb76b',
+                secondaryColor: '#1a2d2d',
+                tertiaryColor: '#2a4444',
+                edgeLabelBackground: '#213636',
+                clusterBkg: '#1a2d2d',
+                titleColor: '#bdb76b',
+                nodeTextColor: '#bdb76b',
+                attributeBackgroundColorOdd: '#2a4444',
+                attributeBackgroundColorEven: '#1a2d2d',
+            }
+        });
+    </script>
+    <!-- End Mermaid -->
+</body>
+</html>
