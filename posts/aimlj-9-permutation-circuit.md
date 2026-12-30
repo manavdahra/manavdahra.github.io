@@ -12,6 +12,10 @@ It learns to do this perfectly, even for letters it has never seen together. So 
 
 The accuracy alone can't answer this question. We have to open up the model and look at what it is doing, which is what **mechanistic interpretability** is about. I first tried this experiment in August 2024 and left the answer unexplained. In this post I will finish the job.
 
+Here is a preview of what we will find: the parts of the model, the two circuits inside its attention head, and the steps it takes to pick a letter (you can click on the image to enlarge it). Don't worry if it doesn't make sense yet, we will go through each part.
+
+<a href="/aiml/permutation-circuit/overview.png" target="_blank"><img src="/aiml/permutation-circuit/overview.png" alt="Four panels: the parts of the one-head transformer, a heatmap of the QK circuit scores by position, a heatmap of the OV circuit with a clean diagonal, and a flowchart of how the model copies the letter c from position 10" style="width:100%;border-radius:8px;"></a>
+
 ## The setup
 
 ### The data
