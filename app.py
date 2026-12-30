@@ -14,6 +14,16 @@ app.config['SECRET_KEY'] = 'dev-secret-key-change-in-production'
 # Blog posts data structure
 BLOG_POSTS = [
     {
+        'title': 'How does a tiny transformer list permutations?',
+        'slug': 'permutation-circuit',
+        'date': datetime(2026, 12, 30),
+        'category': 'AI Interpretability',
+        'tags': ['ai', 'mechanistic-interpretability', 'transformers', 'attention', 'circuits'],
+        'excerpt': 'Opening up a one-head transformer to see if it understands permutations or found a shortcut',
+        'read_time': '10 min read',
+        'type': 'interactive',
+    },
+    {
         'title': 'Multi-class classification in depth',
         'slug': 'aimlj-7-multiclass-classification',
         'date': datetime(2026, 12, 29),
