@@ -115,9 +115,9 @@ The ReLU in the middle is important. Without it the two layers would collapse in
 
 > But how much more powerful does one hidden layer really make the model ?
 
-There is a famous result about this, called the [Universal approximation theorem](https://en.wikipedia.org/wiki/Universal_approximation_theorem). At a high level, it says that a network with a single hidden layer and a non-linear activation like ReLU can approximate any continuous function (on a bounded region) as closely as we like, as long as the hidden layer has enough units. A linear model can never do that, no matter how many parameters we give it.
+There is a famous result about this, called the [Universal approximation theorem](https://en.wikipedia.org/wiki/Universal_approximation_theorem). At a high level, it says that a network with a single hidden layer and a non-linear activation like ReLU can approximate any continuous function (on a bounded region) as closely as we like, as long as the hidden layer has enough neurons. A linear model can never do that, no matter how many parameters we give it.
 
-It is worth being careful about what the theorem does *not* say. It tells us that good weights exist, but not how many units we need, or that gradient descent will find those weights.
+It is worth being careful about what the theorem does *not* say. It tells us that good weights exist, but not how many neurons we need, or that gradient descent will find those weights.
 
 ## Pre-processing the dataset
 
@@ -167,7 +167,7 @@ class DigitClassifier(Module):
         return self.linear2(h)
 ```
 
-This is a direct translation of the two equations above, with 64 hidden units and 50,890 parameters in total. Each [Linear](https://docs.pytorch.org/docs/stable/generated/torch.nn.Linear.html) layer holds a weight matrix $W$ and a bias $b$, and [ReLU](https://docs.pytorch.org/docs/stable/generated/torch.nn.ReLU.html) is the non-linearity between them. The weights are initialised with [kaiming_normal_](https://docs.pytorch.org/docs/stable/nn.init.html#torch.nn.init.kaiming_normal_), which picks their scale so that the signal neither fades nor blows up as it passes through ReLU layers.
+This is a direct translation of the two equations above, with 64 hidden neurons and 50,890 parameters in total. Each [Linear](https://docs.pytorch.org/docs/stable/generated/torch.nn.Linear.html) layer holds a weight matrix $W$ and a bias $b$, and [ReLU](https://docs.pytorch.org/docs/stable/generated/torch.nn.ReLU.html) is the non-linearity between them. The weights are initialised with [kaiming_normal_](https://docs.pytorch.org/docs/stable/nn.init.html#torch.nn.init.kaiming_normal_), which picks their scale so that the signal neither fades nor blows up as it passes through ReLU layers.
 
 > Where did the softmax go ?
 
@@ -234,7 +234,7 @@ Two things to notice:
 
 > But the last layer is just softmax regression, so shouldn't the boundaries be straight ?
 
-They are straight, but only locally, and the reason is ReLU. Every hidden unit is either on or off, and the thin lines in the plot show where each of them switches. As long as we don't cross any of these lines, the same units stay on and the whole network is just a linear model with a straight boundary. When we do cross one, we get a slightly different linear model, and the boundary can change its direction. So a good way to think about our network is as many small linear models stitched together.
+They are straight, but only locally, and the reason is ReLU. Every hidden neuron is either on or off, and the thin lines in the plot show where each of them switches. As long as we don't cross any of these lines, the same neurons stay on and the whole network is just a linear model with a straight boundary. When we do cross one, we get a slightly different linear model, and the boundary can change its direction. So a good way to think about our network is as many small linear models stitched together.
 
 The idea of computing these boundaries exactly comes from a paper called [SplineCam](https://arxiv.org/abs/2302.12828) (Humayun et al., CVPR 2023), and the authors have also published a [library](https://github.com/AhmedImtiazPrio/splinecam) for it. How it works, and how to find a slice that shows all the digits, deserves a post of its own, so I will leave the math for later. If you are really curious and want to explore, please have a look at [this notebook](https://github.com/manavdahra/manavdahra.github.io/blob/main/notebooks/decision_boundary_slices.ipynb).
 

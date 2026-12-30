@@ -24,6 +24,16 @@ BLOG_POSTS = [
         'type': 'interactive',
     },
     {
+        'title': 'Why did my neural network read this 7 as a 0?',
+        'slug': 'aimlj-8-hidden-neurons',
+        'date': datetime(2026, 12, 30),
+        'category': 'AI Interpretability',
+        'tags': ['ai', 'ml', 'interpretability', 'neural-networks'],
+        'excerpt': 'Opening up the hidden layer of a small network, and tracing a mistake back to the neurons that caused it',
+        'read_time': '12 min read',
+        'type': 'interactive',
+    },
+    {
         'title': 'Multi-class classification in depth',
         'slug': 'aimlj-7-multiclass-classification',
         'date': datetime(2026, 12, 29),

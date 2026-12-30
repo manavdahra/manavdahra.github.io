@@ -177,8 +177,8 @@ $$</p>
 <blockquote>
 <p>But how much more powerful does one hidden layer really make the model ?</p>
 </blockquote>
-<p>There is a famous result about this, called the <a href="https://en.wikipedia.org/wiki/Universal_approximation_theorem">Universal approximation theorem</a>. At a high level, it says that a network with a single hidden layer and a non-linear activation like ReLU can approximate any continuous function (on a bounded region) as closely as we like, as long as the hidden layer has enough units. A linear model can never do that, no matter how many parameters we give it.</p>
-<p>It is worth being careful about what the theorem does <em>not</em> say. It tells us that good weights exist, but not how many units we need, or that gradient descent will find those weights.</p>
+<p>There is a famous result about this, called the <a href="https://en.wikipedia.org/wiki/Universal_approximation_theorem">Universal approximation theorem</a>. At a high level, it says that a network with a single hidden layer and a non-linear activation like ReLU can approximate any continuous function (on a bounded region) as closely as we like, as long as the hidden layer has enough neurons. A linear model can never do that, no matter how many parameters we give it.</p>
+<p>It is worth being careful about what the theorem does <em>not</em> say. It tells us that good weights exist, but not how many neurons we need, or that gradient descent will find those weights.</p>
 <h2>Pre-processing the dataset</h2>
 <p>MNIST has 60,000 training images and 10,000 test images. Each one is a $28 \times 28$ grayscale picture of a digit from 0 to 9, so $K = 10$. Before training, every image goes through these steps:</p>
 <ol>
@@ -221,7 +221,7 @@ $$</p>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">linear2</span><span class="p">(</span><span class="n">h</span><span class="p">)</span>
 </code></pre></div>
 
-<p>This is a direct translation of the two equations above, with 64 hidden units and 50,890 parameters in total. Each <a href="https://docs.pytorch.org/docs/stable/generated/torch.nn.Linear.html">Linear</a> layer holds a weight matrix $W$ and a bias $b$, and <a href="https://docs.pytorch.org/docs/stable/generated/torch.nn.ReLU.html">ReLU</a> is the non-linearity between them. The weights are initialised with <a href="https://docs.pytorch.org/docs/stable/nn.init.html#torch.nn.init.kaiming_normal_">kaiming_normal_</a>, which picks their scale so that the signal neither fades nor blows up as it passes through ReLU layers.</p>
+<p>This is a direct translation of the two equations above, with 64 hidden neurons and 50,890 parameters in total. Each <a href="https://docs.pytorch.org/docs/stable/generated/torch.nn.Linear.html">Linear</a> layer holds a weight matrix $W$ and a bias $b$, and <a href="https://docs.pytorch.org/docs/stable/generated/torch.nn.ReLU.html">ReLU</a> is the non-linearity between them. The weights are initialised with <a href="https://docs.pytorch.org/docs/stable/nn.init.html#torch.nn.init.kaiming_normal_">kaiming_normal_</a>, which picks their scale so that the signal neither fades nor blows up as it passes through ReLU layers.</p>
 <blockquote>
 <p>Where did the softmax go ?</p>
 </blockquote>
@@ -277,7 +277,7 @@ $$</p>
 <blockquote>
 <p>But the last layer is just softmax regression, so shouldn't the boundaries be straight ?</p>
 </blockquote>
-<p>They are straight, but only locally, and the reason is ReLU. Every hidden unit is either on or off, and the thin lines in the plot show where each of them switches. As long as we don't cross any of these lines, the same units stay on and the whole network is just a linear model with a straight boundary. When we do cross one, we get a slightly different linear model, and the boundary can change its direction. So a good way to think about our network is as many small linear models stitched together.</p>
+<p>They are straight, but only locally, and the reason is ReLU. Every hidden neuron is either on or off, and the thin lines in the plot show where each of them switches. As long as we don't cross any of these lines, the same neurons stay on and the whole network is just a linear model with a straight boundary. When we do cross one, we get a slightly different linear model, and the boundary can change its direction. So a good way to think about our network is as many small linear models stitched together.</p>
 <p>The idea of computing these boundaries exactly comes from a paper called <a href="https://arxiv.org/abs/2302.12828">SplineCam</a> (Humayun et al., CVPR 2023), and the authors have also published a <a href="https://github.com/AhmedImtiazPrio/splinecam">library</a> for it. How it works, and how to find a slice that shows all the digits, deserves a post of its own, so I will leave the math for later. If you are really curious and want to explore, please have a look at <a href="https://github.com/manavdahra/manavdahra.github.io/blob/main/notebooks/decision_boundary_slices.ipynb">this notebook</a>.</p>
 <h3>Where does the model go wrong?</h3>
 <p>The final model misreads 252 out of the 10,000 test images. These are the 10 mistakes it was most confident about:</p>

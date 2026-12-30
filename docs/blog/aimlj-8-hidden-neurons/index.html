@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Why did my neural network read this 7 as a 0? - Manav Dahra</title>
+    <link rel="stylesheet" href="../../static/css/style.css">
+    <link rel="stylesheet" href="../../static/css/pygments.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container">
+            <div class="nav-brand">
+                <a href="../../index.html">Manav Dahra</a>
+            </div>
+            <ul class="nav-menu">
+                <li><a href="../../index.html" class="">Home</a></li>
+                <li><a href="../../blog/index.html" class="active">Blog</a></li>
+                <li><a href="../../about/index.html" class="">About</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <main>
+        
+<article class="blog-post">
+    <header class="post-header">
+        <div class="container-narrow">
+            <div class="post-meta-top">
+                <span class="post-category">AI Interpretability</span>
+                <span class="post-date">December 30, 2026</span>
+            </div>
+            <h1 class="post-title-large">Why did my neural network read this 7 as a 0?</h1>
+            <p class="post-excerpt-large">Opening up the hidden layer of a small network, and tracing a mistake back to the neurons that caused it</p>
+            <div class="post-meta-bottom">
+                <span class="post-read-time">12 min read</span>
+                <div class="post-tags-large">
+                    
+                    <span class="tag">ai</span>
+                    
+                    <span class="tag">ml</span>
+                    
+                    <span class="tag">interpretability</span>
+                    
+                    <span class="tag">neural-networks</span>
+                    
+                </div>
+            </div>
+        </div>
+    </header>
+    
+    <div class="post-content">
+        <div class="container-narrow">
+            <h2>A confident mistake</h2>
+<p><img src="../../aiml/hidden-neurons/seven.png" alt="A handwritten 7 with a horizontal bar near its foot" style="width:140px;border-radius:8px;"></p>
+<p>This is a <strong>7</strong>. The model in this post is 97% sure that it is a <strong>0</strong>.</p>
+<p>In the post on <a href="../aimlj-7-multiclass-classification/index.html">Multi-class classification</a>, I trained a small neural network to read handwritten digits. It has one hidden layer with 64 neurons, and it gets about 97.5% of the test images right. But we treated the hidden layer as a black box. In this post we will open it up, and trace this mistake back to the neurons that caused it.</p>
+<p>What we find will also show us what this kind of network can't do.</p>
+<blockquote>
+<p>I did promise to talk about the Bias-Variance tradeoff next. It is still coming, and we will meet a part of it on the way.</p>
+</blockquote>
+<p>As a reminder, this is our model:</p>
+<p>$$
+h = \text{ReLU}(W_1 x + b_1), \qquad z = W_2 h + b_2
+$$</p>
+<p><a href="/aiml/hidden-neurons/model.svg" target="_blank"><img src="../../aiml/hidden-neurons/model.svg" alt="The model: a 28 by 28 image is flattened into 784 pixels x, the weights W1 connect them to 64 hidden neurons h with ReLU, the weights W2 connect those to 10 scores z, and softmax turns the scores into probabilities. The connections of neuron 3 are highlighted." style="width:100%;border-radius:8px;"></a></p>
+<p>The small $1$ and $2$ only tell us which layer the weights belong to:</p>
+<ul>
+<li>$x$ holds the 784 pixels of the image.</li>
+<li>$W_1$ holds the weights of the <strong>first layer</strong>, from the pixels to the hidden neurons. It has 64 rows and 784 columns, so each row holds the weights of one neuron. $b_1$ holds the 64 biases.</li>
+<li>$h$ holds the outputs of the 64 hidden neurons.</li>
+<li>$W_2$ holds the weights of the <strong>second layer</strong>, from the hidden neurons to the scores. It has 10 rows and 64 columns, so each column tells us how one neuron changes the score of every digit. $b_2$ holds the 10 biases.</li>
+<li>$z$ holds the 10 scores, one for each digit from 0 to 9. Softmax turns them into probabilities.</li>
+</ul>
+<p>The yellow lines in the diagram show everything that belongs to a single neuron: its 784 weights in $W_1$ on the left, and its 10 weights in $W_2$ on the right. In the rest of the post we will look at exactly these two sets of weights.</p>
+<p>A <strong>neuron</strong> (also called a <em>unit</em>) computes one entry of $h$: it multiplies every pixel by a weight, adds everything up with a bias, and applies ReLU. So each neuron looks at the whole image and answers with a single number, which tells us how strongly it found its pattern.</p>
+<h2>Drawing the weights</h2>
+<p>Each hidden neuron has 784 input weights, and each weight multiplies one particular pixel. So we can put every weight back at the position of its pixel, and get a $28 \times 28$ image. Ink on the yellow pixels excites the neuron, and ink on the blue pixels suppresses it.</p>
+<p>I drew the first 8 neurons of our model, and there was not much to see. They are the top row of this plot:</p>
+<iframe src="../../notebooks/plots/neurons_weight_decay.html" width="100%" height="330px" frameborder="0" style="border: none; border-radius: 8px; overflow: hidden;" scrolling="no"></iframe>
+
+<p>There are some strokes, but they are buried in noise. This noise is simply what is left of the random starting weights, because almost nothing in our training removes it.</p>
+<p>We can fix that with <strong>weight decay</strong>: at every step, the optimizer also shrinks all the weights a little, so only the ones that the data keeps pushing back up can stay large. I trained the same model again, from the same starting weights and with the same batches, but with a weight decay of $1.0$ instead of PyTorch's default of $0.01$. That is the bottom row, and now we can see what the neurons are looking for.</p>
+<p>It is not only about nicer pictures:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Weight decay 0.01</th>
+<th>Weight decay 1.0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Accuracy on training images</td>
+<td>99.96%</td>
+<td>98.77%</td>
+</tr>
+<tr>
+<td>Accuracy on test images</td>
+<td>97.48%</td>
+<td>97.71%</td>
+</tr>
+<tr>
+<td>Mistakes on test images</td>
+<td>252</td>
+<td>229</td>
+</tr>
+<tr>
+<td>Mistakes with more than 90% confidence</td>
+<td>108</td>
+<td>16</td>
+</tr>
+</tbody>
+</table>
+<p>The first model gets almost every training image right, yet it is no better on images it has never seen. This is <strong>overfitting</strong>. It is also overconfident: in 108 of its 252 mistakes, it was more than 90% sure of the wrong answer. Large weights give large scores, and large scores push the softmax towards $0$ and $1$.</p>
+<blockquote>
+<p>The gain in test accuracy is tiny. I repeated the comparison with 5 other random seeds, and the average went from 97.5% to 97.6%. The real gains are in the last row and in the pictures.</p>
+</blockquote>
+<p>From here on, we will use the second model. It is the one that reads our 7 as a 0. The first one was also wrong, it read a 5.</p>
+<h2>What is each neuron looking for?</h2>
+<p>Here are all the 64 neurons:</p>
+<iframe src="../../notebooks/plots/neurons_weights.html" width="100%" height="800px" frameborder="0" style="border: none; border-radius: 8px; overflow: hidden;" scrolling="no"></iframe>
+
+<p>The label <code>3 → 0</code> means that neuron 3 pushes most for the digit 0 (we will see how to compute this in a moment). Three things to notice:</p>
+<ul>
+<li>Many neurons look like <strong>stroke detectors</strong>: a yellow streak next to a blue one, at a certain place and angle. The neuron gets excited by a stroke on the yellow streak, but if the stroke is slightly shifted it lands on the blue one, and the neuron stays quiet.</li>
+<li>None of them looks like a complete digit. The model recognises a digit by combining many small pieces of evidence, and more than half of the neurons are on for an average image.</li>
+<li>Neuron 62 is blank. It is never on, for any training or test image. This is called a <strong>dead neuron</strong>: when ReLU outputs $0$ its gradient is also $0$, so training can't bring it back, and weight decay has shrunk its weights to almost nothing.</li>
+</ul>
+<h2>Which digits does each neuron push for?</h2>
+<p>The answer is in the output weights $W_2$, which has one weight for every pair of neuron and digit. Softmax only cares about the differences between the scores, so for each neuron we subtract its average over the 10 digits. If the result is positive the neuron is evidence <em>for</em> that digit, and if it is negative it is evidence <em>against</em> it.</p>
+<blockquote>
+<p>But how do we know that the neurons really do what their weights suggest ?</p>
+</blockquote>
+<p>We can switch a neuron off by setting its output to $0$, and measure the accuracy on each digit again. This is called <strong>ablation</strong>. If a neuron really supports a digit, then that digit should suffer without it:</p>
+<iframe src="../../notebooks/plots/neurons_ablation.html" width="100%" height="500px" frameborder="0" style="border: none; border-radius: 8px; overflow: hidden;" scrolling="no"></iframe>
+
+<p>The yellow staircase at the top comes from sorting the neurons by the digit they push most for. There is a fainter blue staircase in the same place at the bottom, so those digits do suffer. For 26 of the 63 living neurons, the digit that suffers most is exactly the one the neuron pushes most for. By pure chance we would expect about 6.</p>
+<p>But the damage is small. Even without neuron 46, which matters the most, the model loses less than 1 point of accuracy. The evidence is spread over many neurons, so when one is missing the others cover for it.</p>
+<h2>Why was the 7 read as a 0?</h2>
+<p>Now let's go back to our <strong>7</strong>. The scores are just sums over the hidden neurons, so we can split the gap between the score of the 0 and the score of the 7 exactly:</p>
+<p>$$
+z_0 - z_7 = \sum_{u=0}^{63} h_u \left( W_{2,0u} - W_{2,7u} \right) + (b_{2,0} - b_{2,7})
+$$</p>
+<p>Here is what each term means:</p>
+<ul>
+<li>$z_0$ and $z_7$ are the scores of the digits 0 and 7. If the difference is positive, the model prefers the 0.</li>
+<li>$u$ goes over the 64 hidden neurons, counted from 0 like in the plots.</li>
+<li>$h_u$ is the output of neuron $u$ for this image. It is $0$ if the neuron is off.</li>
+<li>$W_{2,0u}$ is the weight from neuron $u$ to the score of the 0, and $W_{2,7u}$ is its weight to the score of the 7. If the first one is larger, the neuron favours the 0.</li>
+<li>$b_{2,0}$ and $b_{2,7}$ are the biases of the two scores. They don't belong to any neuron, and their difference is only 0.02 here.</li>
+</ul>
+<p>So each term in the sum tells us how much one neuron contributed to the wrong answer. The bars below show the largest ones, and the images above them show what excited the most guilty neuron:</p>
+<iframe src="../../notebooks/plots/neurons_trace.html" width="100%" height="500px" frameborder="0" style="border: none; border-radius: 8px; overflow: hidden;" scrolling="no"></iframe>
+
+<p>Neuron 3 did most of the damage. Its output is 12.6, and its weight to the 0 is larger than its weight to the 7 by 0.23, so it favours the 0 by $12.6 \times 0.23 \approx 2.9$. The total gap is 4.0.</p>
+<p>Its weights tell us why. Neuron 3 has a yellow strip along the bottom of the image. A 0 has ink there, because its curve closes at the bottom, while a 7 usually ends in a thin stroke and covers only a small part of the strip. But this 7 has a horizontal bar near its foot, and it lands right on the strip. This is why its output is so high: an average 7 gives only 2.5, and an average 0 gives 7.3.</p>
+<h3>Compare it with a 7 that the model gets right</h3>
+<p>The very first test image is also a 7, and the model reads it correctly with 99.9% confidence. Here is the same neuron, and the same comparison between the 0 and the 7:</p>
+<iframe src="../../notebooks/plots/neurons_trace_correct.html" width="100%" height="500px" frameborder="0" style="border: none; border-radius: 8px; overflow: hidden;" scrolling="no"></iframe>
+
+<p>This 7 ends in a thin stroke, so it only crosses the yellow strip instead of lying along it. Some of its ink also lands on the blue weights, which pulls the output of neuron 3 down to 2.5. The neuron still favours the 0 a little, by 0.6, but now most of the bars point down: the other neurons easily outvote it, and the 7 wins by 9.3.</p>
+<blockquote>
+<p>So can we fix the model by removing neuron 3 ?</p>
+</blockquote>
+<p>No. Without it, the 7 with the bar is still read as a 0, although with 72% confidence instead of 97%, and we have to remove neuron 21 as well before the answer becomes a 7. And out of the 24 digits that were wrongly read as a 0, removing neuron 3 fixes only 2.</p>
+<p>The neuron isn't broken. It looks for ink at the bottom of the image, and it found some. The problem is that this is <em>all</em> it can do. It doesn't know whether the ink belongs to a curve or to a bar, and it only looks in one place.</p>
+<h2>The detectors are stuck in one place</h2>
+<p>That last point is easy to test. Every weight belongs to one pixel, so what happens if we move the digits by a few pixels? For us nothing changes, a 7 is still a 7. For the model, the accuracy drops from 97.7% to <strong>57%</strong> after a shift of only 3 pixels (counting only the digits that are still complete after the shift).</p>
+<blockquote>
+<p>Didn't we learn anything about digits then ?</p>
+</blockquote>
+<p>We did, but only about digits in the middle of the image. A stroke that moves by 3 pixels needs a different neuron, and the model has never seen it there. It would have to learn the same stroke again and again, once for every position. That is a waste of weights and of training data.</p>
+<h2>Summary</h2>
+<ul>
+<li>In the first layer every weight belongs to a pixel, so we can draw the hidden neurons as images. Weight decay removes the noise and leaves the strokes.</li>
+<li>The weights only suggest what a neuron does. Ablation tests it.</li>
+<li>The scores are sums over the hidden neurons, so a mistake can be split exactly into what each neuron contributed.</li>
+<li>A fully connected layer has to learn a stroke separately at every position, so it breaks when the digits move by a few pixels.</li>
+</ul>
+<p>The full notebook with code and plots is available <a href="https://github.com/manavdahra/manavdahra.github.io/blob/main/notebooks/hidden_neurons.ipynb">here</a>.</p>
+<p>If you enjoyed opening up a model, I did the same with a tiny transformer in <a href="../aimlj-9-permutation-circuit/index.html">How does a tiny transformer list permutations?</a>.</p>
+<h2>Coming next: detectors that can move</h2>
+<blockquote>
+<p>What if we learn a small detector once, and slide it over the whole image ?</p>
+</blockquote>
+<p>This is the idea behind <strong>convolutional neural networks</strong> (CNNs). Here is a first look inside one. The top row shows 6 of its detectors, called <em>filters</em>, and each of them is only $5 \times 5$ pixels. The bottom row shows where each filter found its pattern in our 7:</p>
+<iframe src="../../notebooks/plots/neurons_feature_maps.html" width="100%" height="330px" frameborder="0" style="border: none; border-radius: 8px; overflow: hidden;" scrolling="no"></iframe>
+
+<p>Look at filter 5: it lights up along the top of the 7, and also along the bar near its foot. One small detector finds horizontal strokes in both places, while our neuron 3 could only look at the bottom.</p>
+<p>This network reads our 7 correctly, with 99.5% confidence, and it needs <em>fewer</em> parameters than the one we just opened up. How that is possible deserves a post of its own. Stay tuned!</p>
+        </div>
+    </div>
+    
+    <footer class="post-footer">
+        <div class="container-narrow">
+            <div class="post-footer-content">
+                <p>Thanks for reading! If you found this helpful, feel free to share it or reach out on <a href="https://www.linkedin.com/in/manav-dahra" target="_blank">LinkedIn</a>.</p>
+            </div>
+            <div class="post-navigation">
+                <a href="../../blog/index.html" class="btn btn-outline">← Back to Blog</a>
+            </div>
+        </div>
+    </footer>
+</article>
+
+    </main>
+
+    <footer class="footer">
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-section">
+                    <h3>Manav Dahra</h3>
+                    <p>Backend Engineer & AI Interpretability Enthusiast</p>
+                </div>
+                <div class="footer-section">
+                    <h3>Connect</h3>
+                    <ul class="social-links">
+                        <li><a href="https://www.linkedin.com/in/manav-dahra" target="_blank">LinkedIn</a></li>
+                        <li><a href="https://manavdahra.github.io/" target="_blank">Portfolio</a></li>
+                        <li><a href="mailto:manav.dahra@gmail.com">Email</a></li>
+                    </ul>
+                </div>
+                <div class="footer-section">
+                    <h3>Topics</h3>
+                    <ul class="topic-links">
+                        <li>Software Engineering</li>
+                        <li>AI Interpretability</li>
+                        <li>Distributed Systems</li>
+                        <li>Machine Learning</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p>&copy; 2026 Manav Dahra. All rights reserved.</p>
+            </div>
+        </div>
+    </footer>
+    <!-- Cloudflare Web Analytics -->
+    <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "c63a72b1af2c4f8bbd9bcb29395df193"}'></script>
+    <!-- End Cloudflare Web Analytics -->
+     <!-- Katex -->
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, {
+            delimiters: [
+                {left: '$$', right: '$$', display: true},
+                {left: '$', right: '$', display: false},
+                {left: '\\begin{align}', right: '\\end{align}', display: true},
+                {left: '\\begin{align*}', right: '\\end{align*}', display: true},
+                {left: '\\begin{equation}', right: '\\end{equation}', display: true},
+                {left: '\\begin{equation*}', right: '\\end{equation*}', display: true},
+                {left: '\\begin{gather}', right: '\\end{gather}', display: true},
+                {left: '\\begin{gather*}', right: '\\end{gather*}', display: true}
+            ],
+            throwOnError: false
+        });">
+    </script>
+    <!-- End Katex -->
+     <!-- Mermaid -->
+    <script type="module">
+        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'base',
+            themeVariables: {
+                background: '#213636',
+                primaryColor: '#2a4444',
+                primaryTextColor: '#bdb76b',
+                primaryBorderColor: '#bdb76b',
+                lineColor: '#bdb76b',
+                secondaryColor: '#1a2d2d',
+                tertiaryColor: '#2a4444',
+                edgeLabelBackground: '#213636',
+                clusterBkg: '#1a2d2d',
+                titleColor: '#bdb76b',
+                nodeTextColor: '#bdb76b',
+                attributeBackgroundColorOdd: '#2a4444',
+                attributeBackgroundColorEven: '#1a2d2d',
+            }
+        });
+    </script>
+    <!-- End Mermaid -->
+</body>
+</html>
