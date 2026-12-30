@@ -53,7 +53,7 @@ It is not only about nicer pictures:
 
 The first model gets almost every training image right, yet it is no better on images it has never seen. This is **overfitting**. It is also overconfident: in 108 of its 252 mistakes, it was more than 90% sure of the wrong answer. Large weights give large scores, and large scores push the softmax towards $0$ and $1$.
 
-> The gain in test accuracy is tiny. I repeated the comparison with 5 other random seeds, and the average went from 97.5% to 97.6%. The real gains are in the last row and in the pictures.
+> The gain in test accuracy is tiny. I repeated the comparison with 5 other random seeds, and the average went from 97.5% to 97.7%. The real gains are in the last row and in the pictures.
 
 From here on, we will use the second model. It is the one that reads our 7 as a 0. The first one was also wrong, it read a 5.
 
