@@ -1,13 +1,18 @@
-"""Export the plots for posts/permutation-circuit.md in the blog theme.
+"""Export the plots for posts/aimlj-9-permutation-circuit.md in the blog theme.
 
 The experiment itself lives in https://github.com/manavdahra/mech-interp (permutation/).
 This script runs the code cells of that notebook, so the numbers always come from there:
 
     cd notebooks
     uv run --with matplotlib --with ipython python permutation_plots.py ~/workspace/mech-interp/permutation
+
+Add names at the end to export only some of them, e.g. "overview" or "qk ov".
+The overview is drawn as an SVG and turned into a PNG with Chrome.
 """
 import json
+import subprocess
 import sys
+import tempfile
 import types
 from pathlib import Path
 
@@ -20,6 +25,8 @@ from plotly.subplots import make_subplots
 
 EXPERIMENT = Path(sys.argv[1]).expanduser()
 PLOTS_DIR = Path(__file__).parent / "plots"
+OVERVIEW = Path(__file__).parent.parent / "src/aiml/permutation-circuit/overview.png"
+CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 # Site color palette (matches the blog theme)
 SITE = dict(
@@ -222,8 +229,169 @@ def export_explorer(nb):
     path.write_text(page.replace('<div class="explorer"', EXPLORER_THEME + '<div class="explorer"', 1))
 
 
+def svg_text(x, y, text, size=20, color=SITE['text_primary'], anchor="middle", mono=False, weight=400):
+    """text may use _{...} for subscripts and ^T for a transpose"""
+    parts, small = text.replace("^T", "\0^T\0").replace("_{", "\0_").replace("}", "\0").split("\0"), size * 0.68
+    spans = ""
+    for part in parts:
+        if part[:1] in ("_", "^") and len(part) > 1:
+            dy = size * (0.22 if part[0] == "_" else -0.38)
+            spans += f'<tspan font-size="{small:.1f}" dy="{dy:.1f}">{part[1:]}</tspan><tspan dy="{-dy:.1f}">&#8203;</tspan>'
+        else:
+            spans += part.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    family = MONO if mono else "Inter, sans-serif"
+    return (f'<text x="{x:.1f}" y="{y:.1f}" font-family="{family}" font-size="{size}" font-weight="{weight}" '
+            f'fill="{color}" text-anchor="{anchor}">{spans}</text>')
+
+
+def svg_box(x, y, w, h, fill=SITE['bg_tertiary'], stroke=SITE['border'], width=1.5, rx=8):
+    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill}" stroke="{stroke}" stroke-width="{width}"/>'
+
+
+def svg_arrow(*points, color=SITE['accent']):
+    path = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in points)
+    return f'<path d="{path}" fill="none" stroke="{color}" stroke-width="2.5" marker-end="url(#tip)"/>'
+
+
+def svg_heatmap(z, x0, y0, w, h):
+    """cells colored with the diverging scale, symmetric around 0"""
+    stops = [(p, [int(c[i:i + 2], 16) for i in (1, 3, 5)]) for p, c in DIVERGING]
+    k, cw, ch = np.nanmax(np.abs(z)), w / z.shape[1], h / z.shape[0]
+    out = svg_box(x0, y0, w, h, fill=SITE['bg_primary'], stroke="none", rx=0)
+    for (i, j), v in np.ndenumerate(z):
+        if np.isnan(v):
+            continue
+        rgb = [np.interp((v / k + 1) / 2, [p for p, _ in stops], [c[n] for _, c in stops]) for n in range(3)]
+        out += (f'<rect x="{x0 + j * cw:.2f}" y="{y0 + i * ch:.2f}" width="{cw + 0.3:.2f}" height="{ch + 0.3:.2f}" '
+                f'fill="rgb({",".join(f"{c:.0f}" for c in rgb)})"/>')
+    return out
+
+
+def panel_transformer(x):
+    """the parts of the model, from tokens to the next letter"""
+    cx, stream, muted = x + 210, x + 62, SITE['text_secondary']
+    return "".join([
+        svg_text(cx, 122, "> abcd abdc acbd a?", 21, mono=True),
+        svg_arrow((cx, 136), (cx, 162)),
+        svg_box(x + 30, 166, 360, 72),
+        svg_text(cx, 196, "Embedding", 20, weight=600),
+        svg_text(cx, 224, "token W_{E}  +  position W_{pos}", 18, muted),
+        # the residual stream goes around the head
+        svg_arrow((stream, 238), (stream, 505), (cx - 22, 505), color=muted),
+        svg_text(stream - 12, 372, "skip", 16, muted, anchor="end"),
+        svg_arrow((cx + 30, 238), (cx + 30, 266)),
+        svg_box(x + 90, 270, 300, 186, fill=SITE['bg_primary'], stroke=SITE['accent'], width=2),
+        svg_text(cx + 30, 300, "Attention head", 20, SITE['accent'], weight=600),
+        svg_box(x + 106, 318, 128, 120), svg_box(x + 246, 318, 128, 120),
+        svg_text(x + 170, 352, "QK", 24, weight=600), svg_text(x + 310, 352, "OV", 24, weight=600),
+        svg_text(x + 170, 386, "where", 18, muted), svg_text(x + 170, 410, "to look", 18, muted),
+        svg_text(x + 310, 386, "what", 18, muted), svg_text(x + 310, 410, "to write", 18, muted),
+        svg_arrow((cx + 70, 456), (cx + 70, 505), (cx + 22, 505)),
+        f'<circle cx="{cx}" cy="505" r="17" fill="{SITE["bg_tertiary"]}" stroke="{SITE["accent"]}" stroke-width="2"/>',
+        svg_text(cx, 513, "+", 24, SITE['accent']),
+        svg_arrow((cx, 522), (cx, 546)),
+        svg_box(x + 30, 550, 360, 48),
+        svg_text(cx, 581, "Unembedding W_{U}", 20, weight=600),
+        svg_arrow((cx, 598), (cx, 622)),
+        svg_text(cx, 650, "c", 26, SITE['accent'], mono=True, weight=600),
+    ])
+
+
+def color_key(x):
+    return svg_text(x + 210, 668, "yellow: higher score, blue: lower score", 16, SITE['text_secondary'])
+
+
+def highlight(x, y, w, h):
+    return f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="none" stroke="#ffffff" stroke-width="2"/>'
+
+
+def panel_qk(nb, x, target=18, source=10, upto=21):
+    """scores by position of Model 1, with the example of the post marked"""
+    z = nb.qk_circuit(nb.models[0])[0][nb.FIRST:upto, :upto].numpy()
+    text, row = tokens(nb), target - 1 - nb.FIRST
+    assert np.nanargmax(z[row]) == source      # the figure says that this is where the head looks
+    x0, y0, w, h = x + 62, 176, 330, 370
+    cw, ch = w / z.shape[1], h / z.shape[0]
+    out = svg_text(x + 210, 122, "W_{pos} W_{Q}^T W_{K} W_{pos}^T", 21) + svg_heatmap(z, x0, y0, w, h)
+    out += svg_text(x0 + w / 2, 160, "Token being looked at", 16, SITE['text_secondary'])
+    out += "".join(svg_text(x0 + (j + 0.5) * cw, y0 + h + 17, text[j], 15, mono=True,
+                            color=SITE['accent'] if j == source else SITE['text_secondary'],
+                            weight=700 if j == source else 400) for j in range(upto))
+    out += "".join(svg_text(x0 - 12, y0 + (i + 0.5) * ch + 5, text[i + nb.FIRST + 1], 15, mono=True,
+                            color=SITE['accent'] if i == row else SITE['text_secondary'],
+                            weight=700 if i == row else 400) for i in range(len(z)))
+    out += (f'<g transform="translate({x + 28},{y0 + h / 2}) rotate(-90)">'
+            + svg_text(0, 0, "Token being predicted", 16, SITE['text_secondary']) + "</g>")
+    out += highlight(x0 + source * cw, y0 + row * ch, cw, ch)
+    out += svg_text(x + 210, 608, "To predict this c, the highest", 19)
+    return out + svg_text(x + 210, 634, f"score is at position {source}", 19) + color_key(x)
+
+
+def panel_ov(nb, x, letter="c", n=26):
+    """how much looking at a letter pushes the model to write each letter (a to z)"""
+    z = nb.ov_circuit(nb.models[0])[3:3 + n, 3:3 + n].numpy()
+    letters, row = nb.CHARS[3:3 + n], nb.CHARS.index(letter) - 3
+    assert (z.argmax(1) == np.arange(n)).all()
+    x0, y0, w, h = x + 62, 176, 330, 370
+    cw, ch = w / n, h / n
+    out = svg_text(x + 210, 122, "W_{U} W_{O} W_{V} W_{E}^T", 21) + svg_heatmap(z, x0, y0, w, h)
+    out += svg_text(x0 + w / 2, 160, "Letter it writes", 16, SITE['text_secondary'])
+    for i, a in enumerate(letters):
+        style = dict(mono=True, color=SITE['accent'] if i == row else SITE['text_secondary'], weight=700 if i == row else 400)
+        out += svg_text(x0 + (i + 0.5) * cw, y0 + h + 17, a, 14, **style)
+        out += svg_text(x0 - 12, y0 + (i + 0.5) * ch + 4, a, 14, **style)
+    out += (f'<g transform="translate({x + 28},{y0 + h / 2}) rotate(-90)">'
+            + svg_text(0, 0, "Letter being looked at", 16, SITE['text_secondary']) + "</g>")
+    out += highlight(x0 + row * cw, y0 + row * ch, cw, ch)
+    out += svg_text(x + 210, 608, "The diagonal means: whatever", 19)
+    return out + svg_text(x + 210, 634, "I look at, I write", 19) + color_key(x)
+
+
+def panel_steps(x):
+    """the flowchart: what happens when the model fills in one letter"""
+    steps = [("Fill in the ?", "abcd abdc acbd a?", True), ("QK: where do I look?", "at position 10", False),
+             ("What is there?", "abdc  → c", True), ("OV: what do I write?", "a copy of it", False), ("Next letter", "c", True)]
+    out, y = "", 108
+    for i, (head, body, mono) in enumerate(steps):
+        circuit = head[:2] in ("QK", "OV")
+        out += svg_box(x + 40, y, 340, 80, stroke=SITE['accent'] if circuit else SITE['border'], width=2)
+        out += svg_text(x + 210, y + 32, head, 20, SITE['accent'] if circuit else SITE['text_primary'], weight=600)
+        out += svg_text(x + 210, y + 62, body, 19, mono=mono)
+        if i < len(steps) - 1:
+            out += svg_arrow((x + 210, y + 80), (x + 210, y + 113))
+        y += 117
+    return out
+
+
+def export_overview(nb):
+    width, height, panel, gap = 1800, 720, 420, 24
+    titles = ("The transformer", "QK: where to look", "OV: what to write", "How it picks a letter")
+    draw = (panel_transformer, lambda x: panel_qk(nb, x), lambda x: panel_ov(nb, x), panel_steps)
+    body = ""
+    for i, (title, content) in enumerate(zip(titles, draw)):
+        x = gap + i * (panel + gap)
+        body += svg_box(x, 24, panel, height - 48, fill=SITE['bg_secondary'], rx=12)
+        body += svg_text(x + 24, 68, title, 25, SITE['accent'], anchor="start", weight=700) + content(x)
+    page = f"""<!DOCTYPE html><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=block" rel="stylesheet">
+<body style="margin:0"><svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" style="display:block;background:{SITE['bg_primary']}">
+<defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto">
+<path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>{body}</svg></body>"""
+    OVERVIEW.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "overview.html").write_text(page)
+        subprocess.run([CHROME, "--headless=new", "--disable-gpu", f"--user-data-dir={tmp}/chrome", "--hide-scrollbars",
+                        "--force-device-scale-factor=2", f"--window-size={width},{height}", "--virtual-time-budget=5000",
+                        f"--screenshot={OVERVIEW.resolve()}", f"file://{tmp}/overview.html"], check=True, capture_output=True)
+
+
+EXPORTS = dict(loss=plot_loss, arcs=plot_arcs, pattern=plot_pattern, qk=plot_qk, ov=plot_ov, fourier=plot_fourier,
+               explorer=export_explorer, overview=export_overview)
+
 if __name__ == "__main__":
+    names = sys.argv[2:] or list(EXPORTS)
+    exports = [EXPORTS[name] for name in names]     # fail on a wrong name before the training starts
     nb = run_notebook()
-    for export in (plot_loss, plot_arcs, plot_pattern, plot_qk, plot_ov, plot_fourier, export_explorer):
+    for name, export in zip(names, exports):
         export(nb)
-        print("exported", export.__name__)
+        print("exported", name)

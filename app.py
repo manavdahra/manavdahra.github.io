@@ -15,7 +15,7 @@ app.config['SECRET_KEY'] = 'dev-secret-key-change-in-production'
 BLOG_POSTS = [
     {
         'title': 'How does a tiny transformer list permutations?',
-        'slug': 'permutation-circuit',
+        'slug': 'aimlj-9-permutation-circuit',
         'date': datetime(2026, 12, 30),
         'category': 'AI Interpretability',
         'tags': ['ai', 'mechanistic-interpretability', 'transformers', 'attention', 'circuits'],
