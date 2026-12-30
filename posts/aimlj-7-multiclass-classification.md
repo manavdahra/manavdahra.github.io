@@ -4,6 +4,10 @@ In the post on [Logistic regression](/blog/aimlj-5-logistic-regression), I showe
 
 In this post I will extend logistic regression to handle any number of classes. We will derive the loss function from first principles, like we did in the earlier posts, and then use it to train a small neural network that reads handwritten digits from the [MNIST dataset](https://huggingface.co/datasets/ylecun/mnist).
 
+Here is a preview of what we will end up with: the predictions of the model, its training curves, and the decision boundaries between the 10 digits (you can click on the image to enlarge it).
+
+<a href="/aiml/multiclass-classification/overview.png" target="_blank"><img src="/aiml/multiclass-classification/overview.png" alt="Three panels: 20 handwritten digits with the model's predictions, the training loss and test accuracy over 50 epochs, and a 2-D slice showing the decision boundaries between all 10 digits" style="width:100%;border-radius:8px;"></a>
+
 > I did promise to talk about the Bias-Variance tradeoff next. We will get there, and the results at the end of this post turn out to be a good motivation for it.
 
 Formally, we can say that:
@@ -213,6 +217,27 @@ The model reaches about **97.5%** accuracy on images it has never seen. To put t
 
 But look at what happens after epoch 20. The training loss keeps falling, by almost another factor of 9, while the test accuracy stays flat. The model keeps getting better at the images it has already seen, without getting any better at new ones. This is **overfitting**, and if we only looked at the training loss we would never notice it.
 
+### What do the decision boundaries look like?
+
+If you remember from the post on [Logistic regression](/blog/aimlj-5-logistic-regression), we projected the data onto its top-2 principal components and the decision boundary was a straight line. I wanted to see the same picture for this model, but now we have 10 classes, a hidden layer, and images which live in a 784-dimensional space (one dimension per pixel).
+
+> How can we look at a boundary in 784 dimensions ?
+
+We can take a flat 2-D *slice* of that space. Imagine cutting an orange with a knife and looking at the flat face: you don't see the whole orange, but what you see is really a part of it. Below is one such slice of our trained model, chosen so that it passes through the regions of all 10 digits:
+
+<iframe src="/notebooks/plots/multiclass_slice.html" width="100%" height="500px" frameborder="0" style="border: none; border-radius: 8px; overflow: hidden;" scrolling="no"></iframe>
+
+Two things to notice:
+
+- The **white lines are the decision boundaries**, and unlike in logistic regression, they bend.
+- The **points are 1,000 test images flattened onto the slice**, and the crosses are the ones which the model misreads after flattening. There are a lot of them because flattening throws away most of the image, so don't read this as the accuracy of the model, which is still 97.5% on the full images.
+
+> But the last layer is just softmax regression, so shouldn't the boundaries be straight ?
+
+They are straight, but only locally, and the reason is ReLU. Every hidden unit is either on or off, and the thin lines in the plot show where each of them switches. As long as we don't cross any of these lines, the same units stay on and the whole network is just a linear model with a straight boundary. When we do cross one, we get a slightly different linear model, and the boundary can change its direction. So a good way to think about our network is as many small linear models stitched together.
+
+The idea of computing these boundaries exactly comes from a paper called [SplineCam](https://arxiv.org/abs/2302.12828) (Humayun et al., CVPR 2023), and the authors have also published a [library](https://github.com/AhmedImtiazPrio/splinecam) for it. How it works, and how to find a slice that shows all the digits, deserves a post of its own, so I will leave the math for later. If you are really curious and want to explore, please have a look at [this notebook](https://github.com/manavdahra/manavdahra.github.io/blob/main/notebooks/decision_boundary_slices.ipynb).
+
 ### Where does the model go wrong?
 
 The final model misreads 252 out of the 10,000 test images. These are the 10 mistakes it was most confident about:
@@ -229,6 +254,7 @@ What I find more interesting is that in 108 of the 252 mistakes, the model was m
 - Cross-entropy loss is exactly the negative log-likelihood, so minimising it *is* maximum likelihood estimation.
 - The gradient has the same *error times input* form as in linear and logistic regression.
 - A hidden layer replaces the raw pixels with learned features, but the output layer and the loss stay the same.
+- A ReLU network is many small linear models stitched together, which is why its decision boundaries can bend.
 - On MNIST, a small network reaches ~97.5% test accuracy, and starts overfitting after about 20 epochs.
 
 The full notebook with code and plots is available [here](https://github.com/manavdahra/manavdahra.github.io/blob/main/notebooks/multiclass_regression.ipynb).
