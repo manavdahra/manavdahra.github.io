@@ -18,6 +18,24 @@ The accuracy alone can't answer this question. We have to open up the model and 
 
 Each training example is one full list of 24 permutations, made from 4 characters picked at random from `a-z`, `A-Z` and `0-9`. Every letter, space, `>` and `.` is one token, which gives us sequences of 122 tokens.
 
+```python
+def build_slots(n):
+    terms = itertools.permutations(range(n))
+    return torch.tensor([-1, -1] + [s for t in terms for s in (*t, -1)])
+
+slot = build_slots(4)
+T = len(slot)    # 122
+
+def make_sequences(letters):
+    """letters: (batch, 4) token ids -> (batch, T) token ids"""
+    x = torch.full((len(letters), T), SPACE)
+    x[:, 0], x[:, -1] = 0, DOT    # token 0 is ">"
+    x[:, slot >= 0] = letters[:, slot[slot >= 0]]
+    return x
+```
+
+Here `slot[p]` says which of the 4 letters sits at position `p`, or `-1` if it is not a letter. The same `slot` is used for every example, only the letters change.
+
 There are 557,845 possible sets of 4 letters. I kept 500 of them aside for testing and never trained on them.
 
 Two things to notice here:
@@ -39,7 +57,24 @@ $$
 
 Here $A_{ij}$ is the **attention weight**: how much position $i$ looks at position $j$, from 0% to 100%. The $j \leq i$ means that the head can only look back. Looking ahead would be cheating.
 
-This splits the work of the head into two separate questions, following the framework from [Anthropic's Transformer Circuits work](https://transformer-circuits.pub/2021/framework/index.html):
+In PyTorch, the forward pass looks like this:
+
+```python
+def forward(self, x, pattern=None):
+    L = x.shape[1]
+    resid = self.W_E(x) + self.W_pos(torch.arange(L))
+    z = self.ln1(resid)
+    if pattern is None:
+        scores = self.W_Q(z) @ self.W_K(z).transpose(1, 2) / math.sqrt(self.h)
+        future = torch.triu(torch.ones(L, L, dtype=torch.bool), 1)
+        pattern = scores.masked_fill(future, -1e9).softmax(-1)
+    out = resid + self.W_O(pattern @ self.W_V(z))
+    return self.W_U(self.ln_final(out)), pattern
+```
+
+Notice the optional `pattern` argument. It lets us hand the model a ready-made attention pattern instead of letting it choose one. We will use it later to test our idea.
+
+The two formulas above split the work of the head into two separate questions, following the framework from [Anthropic's Transformer Circuits work](https://transformer-circuits.pub/2021/framework/index.html):
 
 | Circuit | Question it answers |
 |---|---|
@@ -114,6 +149,25 @@ $$
 
 where $W_E$ is the token embedding and $W_{pos}$ is the position embedding, with one row per token or position. The first table scores every pair of positions, and the second one scores every pair of letters.
 
+In code, both tables come from the same function:
+
+```python
+@torch.no_grad()
+def qk_circuit(m, x):
+    # layer norm is treated as a fixed scale: its typical size on real inputs
+    size = (m.W_E(x) + m.W_pos(torch.arange(T))).std(-1).mean()
+
+    def score(v):
+        z = (v - v.mean(-1, keepdim=True)) / size * m.ln1.weight
+        return z @ m.W_Q.weight.T @ m.W_K.weight @ z.T / math.sqrt(m.h)
+
+    by_position = score(m.W_pos.weight)
+    by_letter = score(m.W_E.weight[3:])    # skip ">", space and "."
+    return by_position, by_letter
+```
+
+For the plot, I also hide the future positions and subtract the mean of each row, because softmax only cares about the differences within a row.
+
 In the plot below, yellow means "look here more", blue means "look here less" and dark means "don't care". Both sides use the **same colour scale**, so we can compare them directly.
 
 <iframe src="/notebooks/plots/permutation_qk.html" title="QK circuit of Model 1, split by position and by letter" width="100%" height="450px" frameborder="0" style="border: none; border-radius: 8px; overflow: hidden;" scrolling="no"></iframe>
@@ -143,6 +197,14 @@ $$
 
 where $W_E$ is the same token embedding as before and $W_U$ is the unembedding. This gives a single table that says: if the head looks at this letter, how much does it push the model to write that letter?
 
+```python
+@torch.no_grad()
+def ov_circuit(m):
+    W_U, W_O, W_V, W_E = (w.weight for w in (m.W_U, m.W_O, m.W_V, m.W_E))
+    ov = W_U @ W_O @ W_V @ W_E.T               # (output, input)
+    return (ov - ov.mean(0, keepdim=True)).T   # rows = token looked at
+```
+
 <iframe src="/notebooks/plots/permutation_ov.html" title="OV circuit of the three models" width="100%" height="350px" frameborder="0" style="border: none; border-radius: 8px; overflow: hidden;" scrolling="no"></iframe>
 
 There is a clean diagonal in all 3 models. For every one of the 62 letters and digits, the character that gets the biggest push is the same one the head is looking at. In other words, the head simply **copies** what it finds.
@@ -168,6 +230,23 @@ Plots can fool us, so I didn't want to stop here. If the idea is right, then it 
 1. **Right letter:** how much of the attention lands on copies of the letter that the model needs?
 2. **Swap the letters:** does the head look at the same places for `abcd` and `wxyz`? A correlation of 1 means exactly the same.
 3. **Freeze the attention:** average the attention over the 500 test examples, and force the model to use that one fixed pattern for every input. If the model was reading the letters to decide where to look, this should break it.
+
+The third test is only a few lines, thanks to the `pattern` argument from before:
+
+```python
+@torch.no_grad()
+def accuracy(model, x, pattern=None):
+    logits, _ = model(x, pattern)
+    guesses = logits[:, FIRST:-1].argmax(-1)    # skip the random first word
+    return (guesses == x[:, FIRST + 1:]).float().mean().item()
+
+with torch.no_grad():
+    frozen = model(test_x)[1].mean(0)    # average over the 500 test examples
+
+accuracy(model, test_x, frozen.expand(len(test_x), T, T))
+```
+
+Here are the results of all three tests:
 
 | Model | Attention on the right letter | Correlation, `abcd` vs `wxyz` | Accuracy with frozen attention |
 |---|---|---|---|
