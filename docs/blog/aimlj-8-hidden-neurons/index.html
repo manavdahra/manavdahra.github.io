@@ -56,8 +56,8 @@
     <div class="post-content">
         <div class="container-narrow">
             <h2>A confident mistake</h2>
-<p><img src="../../aiml/hidden-neurons/seven.png" alt="A handwritten 7 with a horizontal bar near its foot" style="width:140px;border-radius:8px;"></p>
-<p>This is a <strong>7</strong>. The model in this post is 97% sure that it is a <strong>0</strong>.</p>
+<p><a href="/aiml/hidden-neurons/overview.png" target="_blank"><img src="../../aiml/hidden-neurons/overview.png" alt="A handwritten 7 with a horizontal bar near its foot, the weights of neuron 3, the two multiplied together, and a bar chart of how much each neuron favours 0 over 7" style="width:100%;border-radius:8px;"></a></p>
+<p>The digit on the left is a <strong>7</strong>. The model in this post is 97% sure that it is a <strong>0</strong>, and the rest of the figure shows why. Don't worry if it doesn't make sense yet, we will go through each part.</p>
 <p>In the post on <a href="../aimlj-7-multiclass-classification/index.html">Multi-class classification</a>, I trained a small neural network to read handwritten digits. It has one hidden layer with 64 neurons, and it gets about 97.5% of the test images right. But we treated the hidden layer as a black box. In this post we will open it up, and trace this mistake back to the neurons that caused it.</p>
 <p>What we find will also show us what this kind of network can't do.</p>
 <blockquote>

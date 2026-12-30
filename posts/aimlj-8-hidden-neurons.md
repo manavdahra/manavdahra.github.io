@@ -1,8 +1,8 @@
 ## A confident mistake
 
-<img src="/aiml/hidden-neurons/seven.png" alt="A handwritten 7 with a horizontal bar near its foot" style="width:140px;border-radius:8px;">
+<a href="/aiml/hidden-neurons/overview.png" target="_blank"><img src="/aiml/hidden-neurons/overview.png" alt="A handwritten 7 with a horizontal bar near its foot, the weights of neuron 3, the two multiplied together, and a bar chart of how much each neuron favours 0 over 7" style="width:100%;border-radius:8px;"></a>
 
-This is a **7**. The model in this post is 97% sure that it is a **0**.
+The digit on the left is a **7**. The model in this post is 97% sure that it is a **0**, and the rest of the figure shows why. Don't worry if it doesn't make sense yet, we will go through each part.
 
 In the post on [Multi-class classification](/blog/aimlj-7-multiclass-classification), I trained a small neural network to read handwritten digits. It has one hidden layer with 64 neurons, and it gets about 97.5% of the test images right. But we treated the hidden layer as a black box. In this post we will open it up, and trace this mistake back to the neurons that caused it.
 
