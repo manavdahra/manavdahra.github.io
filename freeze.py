@@ -19,9 +19,6 @@ def fix_paths_in_html(html_content, depth=0):
     html_content = re.sub(r'href="/static/', f'href="{prefix}static/', html_content)
     html_content = re.sub(r'src="/static/', f'src="{prefix}static/', html_content)
     
-    # Fix game file paths
-    html_content = re.sub(r'src="/game/', f'src="{prefix}game/', html_content)
-
     # Fix aiml file paths
     html_content = re.sub(r'src="/aiml/', f'src="{prefix}aiml/', html_content)
 
@@ -109,13 +106,6 @@ def generate_static_site():
         if static_src.exists():
             shutil.copytree(static_src, static_dst)
         
-        # Copy game files
-        print("  🎮 Copying game files...")
-        game_src = Path('src/game')
-        game_dst = docs_dir / 'game'
-        if game_src.exists():
-            shutil.copytree(game_src, game_dst)
-
         # Copy aiml files
         print("  🧠 Copying aiml files...")
         aiml_src = Path('src/aiml')

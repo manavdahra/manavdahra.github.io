@@ -1,5 +1,5 @@
 """
-Dev Blog - A blogging website for sharing learnings on Software Engineering and AI Interpretability
+Dev Blog - A blogging website for sharing learnings on Machine Learning and AI Interpretability
 """
 from flask import Flask, render_template, abort, send_from_directory
 from datetime import datetime
@@ -101,34 +101,6 @@ BLOG_POSTS = [
         'excerpt': 'The right way to approach ML and why it is important to learn the Math',
         'read_time': '15 min read',
     },
-    {
-        'title': '3D Snake Game: WebGL Physics Demo',
-        'slug': 'snake-game',
-        'date': datetime(2026, 3, 10),
-        'category': 'Interactive Demo',
-        'tags': ['webgl', 'three.js', 'cannon.js', 'game-dev', 'javascript'],
-        'excerpt': 'A playable 3D snake game built with Three.js and Cannon.js physics engine. Use arrow keys or touch controls to play!',
-        'read_time': '12 min read',
-        'type': 'game'
-    },
-    {
-        'title': 'Understanding DynamoDB: Design Patterns for Scale',
-        'slug': 'understanding-dynamodb-design-patterns',
-        'date': datetime(2026, 3, 5),
-        'category': 'Software Engineering',
-        'tags': ['distributed-systems', 'databases', 'aws', 'dynamodb'],
-        'excerpt': 'Deep dive into DynamoDB design patterns learned from building systems that serve millions of users.',
-        'read_time': '8 min read'
-    },
-    {
-        'title': 'Building Distributed Systems: Lessons from the Trenches',
-        'slug': 'distributed-systems-lessons',
-        'date': datetime(2026, 2, 20),
-        'category': 'Software Engineering',
-        'tags': ['distributed-systems', 'microservices', 'kafka', 'architecture'],
-        'excerpt': 'Real-world lessons learned from building and scaling distributed systems for millions of users.',
-        'read_time': '10 min read'
-    },
 ]
 
 @app.route('/')
@@ -193,19 +165,7 @@ def blog_post(slug):
     else:
         post['content'] = '<p>Content coming soon...</p>'
     
-    # Snake game uses a dedicated game template; all other posts use post.html
-    if post.get('type') == 'game':
-        return render_template('post_game.html', post=post)
-    
     return render_template('post.html', post=post)
-
-@app.route('/game/<path:filename>')
-def serve_game_files(filename):
-    """Serve game files (JS modules)"""
-    response = send_from_directory('src/game', filename)
-    if filename.endswith('.js'):
-        response.headers['Content-Type'] = 'application/javascript'
-    return response
 
 @app.route('/aiml/<path:filename>')
 def serve_aiml_files(filename):
