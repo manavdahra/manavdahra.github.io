@@ -81,7 +81,6 @@ manavdahra.github.io/
 ├── static/css/         # Stylesheets
 │   └── style.css
 ├── posts/             # Blog posts (Markdown)
-│   ├── understanding-dynamodb-design-patterns.md
 │   ├── mechanistic-interpretability-intro.md
 │   └── transformer-circuits-attention.md
 └── docs/              # Generated static site (for GitHub Pages)

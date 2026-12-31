@@ -101,15 +101,6 @@ BLOG_POSTS = [
         'excerpt': 'The right way to approach ML and why it is important to learn the Math',
         'read_time': '15 min read',
     },
-    {
-        'title': 'Understanding DynamoDB: Design Patterns for Scale',
-        'slug': 'understanding-dynamodb-design-patterns',
-        'date': datetime(2026, 3, 5),
-        'category': 'Software Engineering',
-        'tags': ['distributed-systems', 'databases', 'aws', 'dynamodb'],
-        'excerpt': 'Deep dive into DynamoDB design patterns learned from building systems that serve millions of users.',
-        'read_time': '8 min read'
-    },
 ]
 
 @app.route('/')
