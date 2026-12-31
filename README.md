@@ -83,7 +83,6 @@ manavdahra.github.io/
 ├── posts/             # Blog posts (Markdown)
 │   ├── understanding-dynamodb-design-patterns.md
 │   ├── mechanistic-interpretability-intro.md
-│   ├── distributed-systems-lessons.md
 │   └── transformer-circuits-attention.md
 └── docs/              # Generated static site (for GitHub Pages)
     ├── .nojekyll
