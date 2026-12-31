@@ -1,5 +1,5 @@
 """
-Dev Blog - A blogging website for sharing learnings on Software Engineering and AI Interpretability
+Dev Blog - A blogging website for sharing learnings on Machine Learning and AI Interpretability
 """
 from flask import Flask, render_template, abort, send_from_directory
 from datetime import datetime

@@ -1,6 +1,6 @@
-# Dev Blog - Software Engineering & AI Interpretability
+# Dev Blog - Machine Learning & AI Interpretability
 
-A blogging website for sharing insights on Software Engineering and AI Interpretability, built with Flask and deployable to GitHub Pages as a static site.
+A blogging website for sharing insights on Machine Learning and AI Interpretability, built with Flask and deployable to GitHub Pages as a static site.
 
 ## 🚀 Quick Start
 
@@ -33,9 +33,7 @@ git push
 This blog is maintained by **Manav Dahra**, a backend engineer with 10 years of experience who recently pivoted toward AI safety research and mechanistic interpretability.
 
 ### Topics Covered
-- **Software Engineering**: Distributed systems, databases, microservices, scalable applications
 - **AI Interpretability**: Mechanistic interpretability, transformer circuits, AI safety
-- **System Design**: Architectural patterns, performance optimization
 - **Deep Learning**: PyTorch, transformers, practical ML applications
 
 ## 📝 Adding New Posts
